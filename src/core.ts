@@ -2,6 +2,7 @@
 // so all of it runs in Jest. Behavior mirrors the TollWall Android SDK (Core.kt).
 import { createApi, isFinalRejection, isOffline, isSignatureError, type Api, type FetchLike } from './api';
 import { ALLOW, evaluatePlacement, type Evaluation } from './evaluate';
+import { ANALYTICS_EVENT_NAMES, eventProperties, type TollwallAnalyticsEventName, type TollwallAnalyticsProperties, type TollwallEventListener } from './events';
 import { PaywallSession, type PaywallUiResult } from './paywall';
 import { parseJson, type KeyValueStore } from './storage';
 import type { StoreAdapter, StorePurchase } from './store';
@@ -164,6 +165,9 @@ export class TollwallCore {
   private warnedSignatureRequired = false;
   private listeners: { [K in TollwallEventName]?: Set<Listener<K>> } = {};
   private infoSubscribers = new Set<(info: CustomerInfo | null) => void>();
+  private eventListeners = new Set<TollwallEventListener>();
+  /** Active entitlements the SDK last saw (sorted, comma-separated); null before the first customer. */
+  private seenEntitlements: string | null = null;
   private ui: UiHost | null = null;
   private session: PaywallSession | null = null;
   private browserWait: BrowserWait | null = null;
@@ -277,6 +281,7 @@ export class TollwallCore {
     const cust = parseJson<{ app_user_id: string; fetched_at: number; body: CustomerInfo }>(rawCustomer);
     if (cust && cust.app_user_id === this.identity.app_user_id && cust.body && Array.isArray(cust.body.active_entitlements)) {
       this.info = cust.body; this.customerFetchedAt = cust.fetched_at || 0;
+      this.seenEntitlements = this.activeEntitlementList();
       this.publishInfo();
     }
     const q = parseJson<QueuedEvent[]>(rawQueue);
@@ -540,6 +545,7 @@ export class TollwallCore {
     const strip = (i: CustomerInfo | null) => (i ? JSON.stringify({ ...i, as_of: null }) : '');
     const changed = strip(this.info) !== strip(body);
     this.info = body;
+    this.noteEntitlements();
     await this.deps.storage.setItem(this.prefix + 'customer', JSON.stringify({ app_user_id: userId, fetched_at: this.customerFetchedAt, body })).catch(() => undefined);
     if (changed) { this.publishInfo(); this.emit('customerInfoUpdated', body); }
     return body;
@@ -555,6 +561,16 @@ export class TollwallCore {
       const t = exp ? Date.parse(exp) : NaN;
       return isNaN(t) || now < t + this.options.offlineGraceMs;
     });
+  }
+
+  private activeEntitlementList(): string { return this.activeEntitlements().slice().sort().join(','); }
+
+  /** Fires `entitlements_changed` when the active set differs from the one last seen (not for the first one). */
+  private noteEntitlements() {
+    const now = this.activeEntitlementList();
+    const before = this.seenEntitlements;
+    this.seenEntitlements = now;
+    if (before !== null && before !== now) this.publishEvent('entitlements_changed', { entitlements: now });
   }
 
   hasEntitlement(identifier: string): boolean { return this.activeEntitlements().indexOf(identifier) >= 0; }
@@ -942,6 +958,11 @@ export class TollwallCore {
   track(name: string, userId: string | null, fields: Record<string, unknown> = {}) {
     const e: Record<string, unknown> = { name, at: new Date(this.now()).toISOString() };
     for (const k of Object.keys(fields)) if (fields[k] !== null && fields[k] !== undefined) e[k] = fields[k];
+    if ((ANALYTICS_EVENT_NAMES as readonly string[]).indexOf(name) >= 0) {
+      const props = eventProperties(fields);
+      if (name === 'purchase_complete' || name === 'restore') props.entitlements = this.activeEntitlementList();
+      this.publishEvent(name as TollwallAnalyticsEventName, props);
+    }
     if (e.params !== undefined) {
       let size = Infinity;
       try { size = JSON.stringify(e.params).length; } catch { /* unserializable */ }
@@ -1019,6 +1040,20 @@ export class TollwallCore {
     const set = this.listeners[name] as Set<Listener<K>> | undefined;
     if (!set) return;
     for (const fn of Array.from(set)) { try { fn(payload); } catch (e) { this.log('error', 'A listener threw: ' + String(e)); } }
+  }
+
+  /** The client event hook: every analytics event, after the SDK handled it. Returns an unsubscribe function. */
+  onEvent(listener: TollwallEventListener): () => void {
+    this.eventListeners.add(listener);
+    return () => { this.eventListeners.delete(listener); };
+  }
+
+  private publishEvent(name: TollwallAnalyticsEventName, properties: TollwallAnalyticsProperties) {
+    if (!this.eventListeners.size) return;
+    const props: TollwallAnalyticsProperties = { ...properties, environment: this.options.apiKey.startsWith('tw_pk_live_') ? 'live' : 'test' };
+    for (const fn of Array.from(this.eventListeners)) {
+      try { fn({ name, properties: { ...props } }); } catch (e) { this.log('error', 'An event listener threw: ' + String(e)); }
+    }
   }
 
   toPublic(error: unknown): TollwallError {

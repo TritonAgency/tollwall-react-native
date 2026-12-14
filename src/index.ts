@@ -11,4 +11,8 @@ export type {
   Attributes, CustomerInfo, EntitlementInfo, Outcome, PaywallInfo, Params, PurchaseInfo, PurchaseResult,
   RegisterResult, SdkConfig, Product, TollwallEventName, TollwallEvents,
 } from './types';
+export { clarityListener } from './events';
+export type {
+  ClarityLike, TollwallAnalyticsEvent, TollwallAnalyticsEventName, TollwallAnalyticsProperties, TollwallEventListener,
+} from './events';
 export { SDK_VERSION } from './version';
