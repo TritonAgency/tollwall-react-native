@@ -5,3 +5,4 @@ coverage/
 example/android/
 example/ios/
 .DS_Store
+lib/
