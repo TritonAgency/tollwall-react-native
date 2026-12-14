@@ -692,8 +692,14 @@ export class TollwallCore {
     return this.config.products.find((p) => this.storeProductId(p, store) === storeProductId) || null;
   }
 
-  /** Sends a store purchase to TollWall (`POST /v1/sdk/receipts`). */
-  async submitReceipt(userId: string, store: StoreAdapter, purchase: StorePurchase, productIdentifier: string | null): Promise<CustomerInfo | null> {
+  /**
+   * Sends a store purchase to TollWall (`POST /v1/sdk/receipts`). `attribution` is the paywall the
+   * purchase started from; restores and purchases that arrive on their own send none (SPEC §4).
+   */
+  async submitReceipt(
+    userId: string, store: StoreAdapter, purchase: StorePurchase, productIdentifier: string | null,
+    attribution?: { paywall_id?: string; placement?: string; variant_id?: string | null },
+  ): Promise<CustomerInfo | null> {
     const body: Record<string, unknown> = { app_user_id: userId, store: store.store };
     if (productIdentifier) body.product_identifier = productIdentifier;
     if (store.store === 'play_store') {
@@ -704,6 +710,9 @@ export class TollwallCore {
     } else {
       body.transaction_id = purchase.transactionId;
     }
+    if (attribution?.paywall_id) body.paywall_id = attribution.paywall_id;
+    if (attribution?.placement) body.placement = attribution.placement;
+    if (attribution?.variant_id) body.variant_id = attribution.variant_id;
     const res = await this.api.request<CustomerInfo>('POST', '/receipts', body, { signature: await this.signatureFor(userId) });
     return res.data ? this.applyCustomer(userId, res.data) : null;
   }
@@ -744,7 +753,7 @@ export class TollwallCore {
     if (store && product) {
       const purchase = await store.purchase({ storeProductId: this.storeProductId(product, store), type: product.type, appUserId: userId });
       if (!purchase) return { outcome: 'canceled', info: null };
-      const info = await this.submitReceipt(userId, store, purchase, productIdentifier);
+      const info = await this.submitReceipt(userId, store, purchase, productIdentifier, attribution);
       await store.finish(purchase, false).catch((e) => this.log('warn', 'Finishing the store purchase failed: ' + String(e)));
       if (!entitled(info)) throw new TollwallError('internal', 'The purchase granted nothing');
       return { outcome: 'purchased', info };

@@ -1,6 +1,6 @@
 {
   "name": "@tollwall/react-native",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TollWall SDK for React Native and Expo: paywalls, entitlements and placements",
   "license": "MIT",
   "author": "Triton Agency",

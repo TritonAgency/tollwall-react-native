@@ -3,9 +3,11 @@ import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { Tollwall, TollwallProvider, useEntitlement, usePlacement, useTollwall } from '@tollwall/react-native';
 
-// The public test key of a demo project: test store only, no real charges.
+// Your project's public TEST key (test store only, no real charges), read at build time:
+//   EXPO_PUBLIC_TOLLWALL_KEY=tw_pk_test_... npx expo start
+// Without it the app runs on a placeholder: the SDK fails open and the paywall cannot load.
 Tollwall.configure({
-  apiKey: 'tw_pk_test_3z3mk33pybzbpyor27ogyxghckysgwpp',
+  apiKey: process.env.EXPO_PUBLIC_TOLLWALL_KEY || 'tw_pk_test_REPLACE_ME',
   returnUrl: 'tollwallrn://tollwall',
   logLevel: 'info',
 });

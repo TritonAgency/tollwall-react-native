@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 (2026-12-14)
+
+- Google Play purchases use the product's `play_store_product_id` from the configuration.
+  `storeProductIds` still wins when set; products without one still fall back to the TollWall identifier.
+- A store purchase started from a paywall sends `paywall_id`, `placement` and `variant_id` on
+  `POST /v1/sdk/receipts`, like the web checkout. Restores and unsolicited purchases send none.
+- The example app reads its key from `EXPO_PUBLIC_TOLLWALL_KEY` (placeholder by default).
+
 ## 0.1.0 (2026-12-14)
 
 First release.

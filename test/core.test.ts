@@ -288,6 +288,58 @@ describe('purchases', () => {
     });
   });
 
+  it('buys the play_store_product_id from the config; storeProductIds still wins', async () => {
+    const cfg = config();
+    cfg.products[0].stores = ['play_store'];
+    cfg.products[0].play_store_product_id = 'com.example.pro.monthly';
+    const api = fakeApi(standardRoutes({ active: [] }, cfg));
+    const store = fakeStore('play_store', 'play-token-2');
+    const { core } = track(makeCore(api.fetch, { store }));
+    await core.purchase('pro_monthly');
+    expect(store.requested[0].storeProductId).toBe('com.example.pro.monthly');
+
+    const api2 = fakeApi(standardRoutes({ active: [] }, cfg));
+    const store2 = fakeStore('play_store', 'play-token-3');
+    const { core: core2 } = track(makeCore(api2.fetch, { store: store2, storeProductIds: { pro_monthly: 'override.id' } }));
+    await core2.purchase('pro_monthly');
+    expect(store2.requested[0].storeProductId).toBe('override.id');
+  });
+
+  it('a purchase started from a paywall sends its attribution on the receipt; restores do not', async () => {
+    const cfg = config();
+    cfg.products[0].stores = ['play_store'];
+    cfg.products[0].play_store_product_id = 'com.example.pro.monthly';
+    const api = fakeApi(standardRoutes({ active: [] }, cfg));
+    const store = fakeStore('play_store', 'play-token-4', [{ storeProductId: 'com.example.pro.monthly', token: 'play-token-old', transactionId: null, raw: {} } as any]);
+    const { core } = track(makeCore(api.fetch, { store }));
+    const r = await core.runPurchase('pro_monthly', 'u_1', { paywall_id: 'pw_1', placement: 'premium', variant_id: 'var_a' }, null);
+    expect(r.outcome).toBe('purchased');
+    expect(api.calls.find((c) => c.path === '/receipts')!.body).toEqual({
+      app_user_id: 'u_1', store: 'play_store', product_identifier: 'pro_monthly', purchase_token: 'play-token-4',
+      paywall_id: 'pw_1', placement: 'premium', variant_id: 'var_a',
+    });
+    await core.restore();
+    const receipts = api.calls.filter((c) => c.path === '/receipts');
+    const restored = receipts[receipts.length - 1].body;
+    expect(restored).toMatchObject({ purchase_token: 'play-token-old', product_identifier: 'pro_monthly' });
+    expect(restored).not.toHaveProperty('paywall_id');
+    expect(restored).not.toHaveProperty('placement');
+  });
+
+  it('App Store receipts carry attribution too; a missing variant is left out', async () => {
+    const cfg = config();
+    cfg.products[0].stores = ['app_store'];
+    cfg.products[0].app_store_product_id = 'com.example.pro.monthly';
+    const api = fakeApi(standardRoutes({ active: [] }, cfg));
+    const store = fakeStore('app_store', null);
+    const { core } = track(makeCore(api.fetch, { store }));
+    await core.runPurchase('pro_monthly', 'u_1', { paywall_id: 'pw_1', placement: 'premium', variant_id: null }, null);
+    expect(api.calls.find((c) => c.path === '/receipts')!.body).toEqual({
+      app_user_id: 'u_1', store: 'app_store', product_identifier: 'pro_monthly', transaction_id: '2000000123',
+      paywall_id: 'pw_1', placement: 'premium',
+    });
+  });
+
   it('uses the test store when the product is not on the device store', async () => {
     const api = fakeApi(standardRoutes());
     const store = fakeStore('play_store', 'x');
