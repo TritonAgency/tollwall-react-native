@@ -29,7 +29,7 @@ npm install github:TritonAgency/tollwall-react-native#v0.2.0
 cd ios && pod install
 ```
 
-Once it is published: `npm install @tollwall/react-native`.
+Once it is published to npm (not yet; see [Publishing](#publishing-maintainers)): `npm install @tollwall/react-native`.
 
 What each dependency is for:
 
@@ -315,13 +315,16 @@ npm run check      # typecheck, tests, build, npm pack --dry-run
 
 ## Publishing (maintainers)
 
-From a clean checkout of a release tag, logged in to npm as a member of the `@tollwall` org:
+Pushing a `v*` tag publishes the package from CI (`.github/workflows/publish.yml`), with an npm
+provenance statement. The tag must equal `v` + the `version` in `package.json`; a version that is
+already on npm is skipped. The workflow can also be run by hand for an existing tag.
 
-```sh
-npm ci && npm publish --access public
-```
+It authenticates with npm trusted publishing (OIDC, no secret) when this repo and `publish.yml` are set
+as the package's trusted publisher on npmjs.com, and otherwise with the repo secret `NPM_TOKEN` (an npm
+granular token with publish rights on `@tollwall/react-native`).
 
-`prepare` builds `lib/` first; `npm pack --dry-run` shows what goes into the package.
+`prepare` builds `lib/` first; `npm pack --dry-run` shows what goes into the package (`lib/` with
+source maps, `src/`, README, LICENSE, CHANGELOG; no tests).
 
 ## License
 
