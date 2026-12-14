@@ -21,11 +21,11 @@ Until the package is on npm, install it from GitHub (npm builds it on install):
 ```sh
 # Expo
 npx expo install react-native-webview @react-native-async-storage/async-storage expo-crypto expo-web-browser
-npm install github:TritonAgency/tollwall-react-native#v0.1.0
+npm install github:TritonAgency/tollwall-react-native#v0.1.1
 
 # Bare React Native
 npm install react-native-webview @react-native-async-storage/async-storage react-native-get-random-values
-npm install github:TritonAgency/tollwall-react-native#v0.1.0
+npm install github:TritonAgency/tollwall-react-native#v0.1.1
 cd ios && pod install
 ```
 
@@ -148,9 +148,14 @@ token, or the App Store signed transaction), then finished in the store. `restor
 store's current purchases, then asks TollWall to re-read them. Purchases that arrive outside a purchase
 call (renewals, offer codes, an interrupted purchase) are sent too.
 
-Store product ids: App Store products use the `app_store_product_id` from the configuration. The
-configuration does not include a Google Play product id yet, so Play uses `storeProductIds`, or the
-TollWall product identifier when they are the same.
+Store product ids come from the configuration: `app_store_product_id` (App Store) and
+`play_store_product_id` (Google Play). An entry in `storeProductIds` wins when you set one; a product
+without a store id falls back to its TollWall identifier (projects set up before the API had
+`play_store_product_id`).
+
+A purchase started from a paywall sends its `paywall_id`, `placement` and `variant_id` with the
+receipt, like the web checkout, so store purchases count toward paywall and experiment results.
+Restores and purchases that arrive on their own send none.
 
 Google Play and App Store support is **beta** and has been tested with fakes only, not against the
 stores.
@@ -228,11 +233,15 @@ re-reads the customer first, so someone who bought on another device is not aske
 
 ## Example app
 
-`example/` is an Expo app (SDK 58) wired to a public test key (test store only). It uses the SDK
-source from this repository through `metro.config.js`.
+`example/` is an Expo app (SDK 58). It uses the SDK source from this repository through
+`metro.config.js`. It reads your project's public **test** key (`tw_pk_test_…`, from the dashboard;
+test store only) from `EXPO_PUBLIC_TOLLWALL_KEY` at build time; no key is embedded in the repository.
+Without it the app runs on the placeholder `tw_pk_test_REPLACE_ME`: the SDK fails open and the paywall
+does not load. The project needs a `premium_feature` placement and a paywall.
 
 ```sh
 cd example && npm install
+export EXPO_PUBLIC_TOLLWALL_KEY=tw_pk_test_...   # or put it in example/.env.local (git-ignored)
 npx expo start                      # Expo Go
 npx expo run:android                # or a native build
 ```
