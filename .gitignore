@@ -1,0 +1,7 @@
+node_modules/
+*.tgz
+coverage/
+.expo/
+example/android/
+example/ios/
+.DS_Store
