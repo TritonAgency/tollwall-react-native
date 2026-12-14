@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, Linking } from 'react-native';
 import type { FetchLike } from './api';
 import { TollwallCore, type TollwallOptions, type UiHost } from './core';
+import type { TollwallEventListener } from './events';
 import { expoApplication, locale, openBrowser, openExternal, platformOS, uuid } from './platform';
 import {
   TollwallError,
@@ -18,6 +19,7 @@ class TollwallClass {
   private infoSubs = new Set<() => void>();
   private unsubs: Array<() => void> = [];
   private pendingListeners: Array<{ name: TollwallEventName; fn: (p: any) => void; off?: () => void }> = [];
+  private eventListeners: Array<{ fn: TollwallEventListener; off?: () => void }> = [];
 
   /** Sets the SDK up. Returns at once; caches load and refresh in the background. */
   configure(options: TollwallOptions): void {
@@ -45,6 +47,7 @@ class TollwallClass {
     core.setUi(this.ui);
     this.unsubs.push(core.subscribeCustomerInfo(() => this.notifyInfo()));
     for (const l of this.pendingListeners) l.off = core.addListener(l.name, l.fn);
+    for (const l of this.eventListeners) l.off = core.onEvent(l.fn);
     const linkSub = Linking.addEventListener('url', (e: { url: string }) => { core.handleDeepLink(e.url); });
     this.unsubs.push(() => linkSub.remove());
     const appSub = AppState.addEventListener('change', (s) => core.appStateChanged(s));
@@ -58,6 +61,7 @@ class TollwallClass {
     for (const u of this.unsubs) u();
     this.unsubs = [];
     for (const l of this.pendingListeners) { l.off?.(); l.off = undefined; }
+    for (const l of this.eventListeners) { l.off?.(); l.off = undefined; }
     this.core?.stop();
     this.core = null;
   }
@@ -134,6 +138,22 @@ class TollwallClass {
     return () => {
       entry.off?.();
       this.pendingListeners = this.pendingListeners.filter((x) => x !== entry);
+    };
+  }
+
+  /**
+   * The client event hook: `{ name, properties }` for every TollWall analytics event, synchronously after
+   * the SDK handled it, to forward to your own analytics. A listener that throws is ignored.
+   * Returns a function that removes the listener. Works before configure().
+   */
+  onEvent(listener: TollwallEventListener): () => void {
+    const entry: { fn: TollwallEventListener; off?: () => void } = { fn: listener };
+    if (this.core) entry.off = this.core.onEvent(listener);
+    this.eventListeners.push(entry);
+    return () => {
+      entry.off?.();
+      entry.off = undefined;
+      this.eventListeners = this.eventListeners.filter((x) => x !== entry);
     };
   }
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 (2026-12-14)
+
+- `Tollwall.onEvent(listener)`: the client event hook. Every analytics event (`placement_registered`,
+  `paywall_open`, `paywall_close`, `paywall_decline`, `holdout`, `purchase_start`, `purchase_cancel`,
+  `purchase_fail`, `purchase_complete`, `restore`) and the client-only `entitlements_changed`, as
+  `{ name, properties }` with flat properties (`placement`, `paywall_id`, `variant_id`, `rule_id`,
+  `product_identifier`, `environment`, `entitlements`). Listeners that throw are ignored.
+- `clarityListener(Clarity)`: forwards events to Microsoft Clarity (`tollwall_<key>` custom tags, then the
+  `tollwall_<name>` custom event). No dependency on the Clarity SDK.
+
 ## 0.1.1 (2026-12-14)
 
 - Google Play purchases use the product's `play_store_product_id` from the configuration.

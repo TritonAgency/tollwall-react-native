@@ -21,11 +21,11 @@ Until the package is on npm, install it from GitHub (npm builds it on install):
 ```sh
 # Expo
 npx expo install react-native-webview @react-native-async-storage/async-storage expo-crypto expo-web-browser
-npm install github:TritonAgency/tollwall-react-native#v0.1.1
+npm install github:TritonAgency/tollwall-react-native#v0.2.0
 
 # Bare React Native
 npm install react-native-webview @react-native-async-storage/async-storage react-native-get-random-values
-npm install github:TritonAgency/tollwall-react-native#v0.1.1
+npm install github:TritonAgency/tollwall-react-native#v0.2.0
 cd ios && pod install
 ```
 
@@ -180,6 +180,7 @@ Everything is on the `Tollwall` object.
 | `openManageSubscriptions()` | Fetches that link and opens it in an in-app browser. |
 | `handleDeepLink(url)` | Handles the web checkout return link (automatic through `Linking`). |
 | `addListener(event, fn)` | `customerInfoUpdated`, `paywallPresented`, `paywallDismissed`, `purchaseStarted`, `purchaseCompleted`, `purchaseCanceled`, `purchaseFailed`, `restoreCompleted`. Returns an unsubscribe function. |
+| `onEvent(listener)` | Every analytics event as `{ name, properties }`, for your own analytics (below). Returns an unsubscribe function. |
 | `isConfigured`, `appUserId`, `SDK_VERSION` | |
 
 Hooks: `useEntitlement(id)` (boolean, re-renders on changes), `usePlacement(name, params?)` (a function
@@ -194,6 +195,34 @@ Options: `apiKey`, `appUserId`, `userSignature`, `userSignatureProvider`, `attri
 Errors are `TollwallError` (`code`: an API error code such as `product_not_found`, or `network`,
 `timeout`, `not_configured`, `no_provider`); `UserSignatureError` (`user_signature_required`,
 `invalid_user_signature`) is the subclass for signature problems.
+
+### Use your own analytics
+
+`Tollwall.onEvent(listener)` hands you every TollWall event on the device, synchronously after the
+SDK handled it. A listener that throws is ignored; it never blocks a paywall or a purchase.
+
+```ts
+const off = Tollwall.onEvent(({ name, properties }) => {
+  myAnalytics.track('tollwall_' + name, properties);
+});
+```
+
+Names: `placement_registered`, `paywall_open`, `paywall_close`, `paywall_decline`, `holdout`,
+`purchase_start`, `purchase_cancel`, `purchase_fail`, `purchase_complete`, `restore`, and
+`entitlements_changed` (the active entitlements changed since the SDK last saw them; not fired for the
+first load). Properties are flat and absent when unknown: `placement`, `paywall_id`, `variant_id`,
+`rule_id`, `product_identifier`, `environment` (`test` or `live`), and `entitlements` (comma-separated
+active ids) on `entitlements_changed`, `purchase_complete` and `restore`. No user id.
+
+Microsoft Clarity: pass the Clarity module (TollWall does not depend on it). Each property becomes the
+custom tag `tollwall_<key>`, then the custom event `tollwall_<name>` is sent.
+
+```ts
+import * as Clarity from '@microsoft/react-native-clarity';
+import { Tollwall, clarityListener } from '@tollwall/react-native';
+
+Tollwall.onEvent(clarityListener(Clarity));
+```
 
 ### What `register` decides
 
